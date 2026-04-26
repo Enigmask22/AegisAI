@@ -9,7 +9,6 @@ So với phiên bản cũ:
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
 
 from ai.rag.prompting.templates import trim_quote
 from ai.rag.retriever.embedding_retriever import (

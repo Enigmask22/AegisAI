@@ -1,3 +1,4 @@
+
 """Embedding Retriever dùng Sentence-Transformers + FAISS/ChromaDB.
 
 Kiến trúc:
@@ -262,43 +263,64 @@ def get_seed_documents() -> list[KnowledgeDocument]:
     return [
         KnowledgeDocument(
             source_id="policy-security-001",
-            content="Mọi truy vấn dữ liệu nhạy cảm phải có kiểm tra RBAC và audit log đầy đủ. Hệ thống ghi nhận mọi thao tác truy xuất dữ liệu của người dùng.",
+            content=(
+                "Mọi truy vấn dữ liệu nhạy cảm phải có kiểm tra RBAC và audit log đầy đủ. "
+                "Hệ thống ghi nhận mọi thao tác truy xuất dữ liệu của người dùng."
+            ),
             access_scope="internal",
             tenant_id="global",
         ),
         KnowledgeDocument(
             source_id="sop-support-015",
-            content="Khi sự cố mức nghiêm trọng cao (P1), phải tạo ticket escalation trong 15 phút và thông báo cho đội ngũ trực ban. SLA phản hồi tối đa 30 phút.",
+            content=(
+                "Khi sự cố mức nghiêm trọng cao (P1), phải tạo ticket escalation trong 15 phút "
+                "và thông báo cho đội ngũ trực ban. SLA phản hồi tối đa 30 phút."
+            ),
             access_scope="internal",
             tenant_id="global",
         ),
         KnowledgeDocument(
             source_id="contract-template-2026",
-            content="Điều khoản gia hạn tự động có thể hủy trước 30 ngày nếu có thông báo bằng văn bản. Khách hàng cần gửi yêu cầu qua email chính thức.",
+            content=(
+                "Điều khoản gia hạn tự động có thể hủy trước 30 ngày nếu có thông báo bằng văn bản. "
+                "Khách hàng cần gửi yêu cầu qua email chính thức."
+            ),
             access_scope="confidential",
             tenant_id="tenant_alpha",
         ),
         KnowledgeDocument(
             source_id="product-faq-analytics",
-            content="Gói analytics nâng cao gồm dashboard churn prediction và account health scoring. Tích hợp được với CRM và data warehouse.",
+            content=(
+                "Gói analytics nâng cao gồm dashboard churn prediction và account health scoring. "
+                "Tích hợp được với CRM và data warehouse."
+            ),
             access_scope="internal",
             tenant_id="global",
         ),
         KnowledgeDocument(
             source_id="compliance-gdpr-2026",
-            content="Dữ liệu cá nhân của khách hàng EU phải được lưu trữ trong region châu Âu. Quyền được xóa (right to erasure) phải được xử lý trong 30 ngày.",
+            content=(
+                "Dữ liệu cá nhân của khách hàng EU phải được lưu trữ trong region châu Âu. "
+                "Quyền được xóa (right to erasure) phải được xử lý trong 30 ngày."
+            ),
             access_scope="internal",
             tenant_id="global",
         ),
         KnowledgeDocument(
             source_id="onboarding-guide-v2",
-            content="Quy trình onboarding khách hàng mới gồm 3 bước: KYC verification, contract signing, và account activation. Thời gian trung bình 2 ngày làm việc.",
+            content=(
+                "Quy trình onboarding khách hàng mới gồm 3 bước: KYC verification, "
+                "contract signing, và account activation. Thời gian trung bình 2 ngày làm việc."
+            ),
             access_scope="internal",
             tenant_id="global",
         ),
         KnowledgeDocument(
             source_id="api-rate-limit-policy",
-            content="Rate limit mặc định là 100 requests/phút cho mỗi API key. Có thể nâng lên 1000 requests/phút cho gói enterprise theo thỏa thuận riêng.",
+            content=(
+                "Rate limit mặc định là 100 requests/phút cho mỗi API key. "
+                "Có thể nâng lên 1000 requests/phút cho gói enterprise theo thỏa thuận riêng."
+            ),
             access_scope="internal",
             tenant_id="global",
         ),

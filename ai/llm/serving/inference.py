@@ -10,15 +10,13 @@ Kiến trúc:
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
-from typing import Any
+from dataclasses import dataclass
 
 import torch
 from transformers import (
     AutoModelForCausalLM,
     AutoTokenizer,
     BitsAndBytesConfig,
-    TextStreamer,
 )
 
 logger = logging.getLogger(__name__)
@@ -31,7 +29,8 @@ FALLBACK_MODEL_ID: str = "microsoft/Phi-3.5-mini-instruct"
 
 # Prompt template cho instruction-following
 QWEN_CHAT_TEMPLATE: str = """<|im_start|>system
-Bạn là trợ lý AI doanh nghiệp AegisAI. Chỉ trả lời dựa trên thông tin được cung cấp. Nếu không đủ bằng chứng, hãy nói rõ.
+Bạn là trợ lý AI doanh nghiệp AegisAI. Chỉ trả lời dựa trên thông tin được cung cấp.
+Nếu không đủ bằng chứng, hãy nói rõ.
 <|im_end|>
 <|im_start|>user
 {prompt}

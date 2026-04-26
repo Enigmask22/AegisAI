@@ -9,13 +9,8 @@ Module này quản lý vòng đời của model LLM:
 from __future__ import annotations
 
 import logging
-from functools import lru_cache
 
-from ai.llm.serving.inference import (
-    LLMInferenceConfig,
-    LLMInferenceEngine,
-    get_llm_engine,
-)
+from ai.llm.serving.inference import LLMInferenceConfig, LLMInferenceEngine
 
 logger = logging.getLogger(__name__)
 

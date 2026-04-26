@@ -19,11 +19,9 @@ Usage:
 from __future__ import annotations
 
 import logging
-import os
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
 
 import torch
 import yaml
@@ -39,7 +37,6 @@ from transformers import (
     AutoModelForCausalLM,
     AutoTokenizer,
     BitsAndBytesConfig,
-    HfArgumentParser,
     TrainingArguments,
 )
 from trl import SFTTrainer, DataCollatorForCompletionOnlyLM
@@ -109,7 +106,7 @@ class QLoRAConfig:
     merge_before_save: bool = True
 
     @classmethod
-    def from_yaml(cls, yaml_path: str) -> "QLoRAConfig":
+    def from_yaml(cls, yaml_path: str) -> QLoRAConfig:
         """Load config từ file YAML."""
         with open(yaml_path, encoding="utf-8") as f:
             data = yaml.safe_load(f)
