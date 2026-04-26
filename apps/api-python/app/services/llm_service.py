@@ -9,25 +9,34 @@ Module này quản lý vòng đời của model LLM:
 from __future__ import annotations
 
 import logging
+from typing import TYPE_CHECKING
 
-from ai.llm.serving.inference import LLMInferenceConfig, LLMInferenceEngine
+if TYPE_CHECKING:
+    from ai.llm.serving.inference import LLMInferenceConfig, LLMInferenceEngine
 
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Config mặc định cho production
 # ---------------------------------------------------------------------------
-DEFAULT_LLM_CONFIG = LLMInferenceConfig(
-    model_id="Qwen/Qwen2.5-3B-Instruct",
-    load_in_4bit=True,
-    bnb_4bit_quant_type="nf4",
-    bnb_4bit_use_double_quant=True,
-    bnb_4bit_compute_dtype="bfloat16",
-    device_map="auto",
-    max_new_tokens=512,
-    temperature=0.1,
-    do_sample=False,
-)
+_DEFAULT_LLM_CONFIG_KWARGS: dict[str, object] = {
+    "model_id": "Qwen/Qwen2.5-3B-Instruct",
+    "load_in_4bit": True,
+    "bnb_4bit_quant_type": "nf4",
+    "bnb_4bit_use_double_quant": True,
+    "bnb_4bit_compute_dtype": "bfloat16",
+    "device_map": "auto",
+    "max_new_tokens": 512,
+    "temperature": 0.1,
+    "do_sample": False,
+}
+
+
+def _get_default_config() -> LLMInferenceConfig:
+    """Trả về LLMInferenceConfig mặc định (lazy import để tránh dependency torch khi test)."""
+    from ai.llm.serving.inference import LLMInferenceConfig as _Config
+
+    return _Config(**_DEFAULT_LLM_CONFIG_KWARGS)  # type: ignore[arg-type]
 
 
 class LLMService:
@@ -40,8 +49,8 @@ class LLMService:
         Input:
             config: LLMInferenceConfig | None - Cấu hình model. None => dùng DEFAULT_LLM_CONFIG.
         """
-        self._config = config or DEFAULT_LLM_CONFIG
-        self._engine: LLMInferenceEngine | None = None
+        self._config = config or _get_default_config()
+        self._engine: LLMInferenceEngine | None = None  # type: ignore[name-defined]
         self._loaded: bool = False
 
     @property
@@ -54,9 +63,11 @@ class LLMService:
         Load model vào bộ nhớ khi ứng dụng khởi động.
         Gọi từ FastAPI lifespan event.
         """
+        from ai.llm.serving.inference import LLMInferenceEngine as _Engine
+
         logger.info("🚀 Đang khởi động LLMService với model %s...", self._config.model_id)
         try:
-            self._engine = LLMInferenceEngine(self._config)
+            self._engine = _Engine(self._config)
             self._engine.load()
             self._loaded = True
             logger.info("✅ LLMService đã sẵn sàng.")

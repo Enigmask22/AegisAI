@@ -16,6 +16,7 @@ ai/llm/adapters/__init__.py
 ai/llm/adapters/config.py
 ai/llm/serving/__init__.py
 ai/llm/serving/engine.py
+ai/llm/serving/inference.py
 ai/llm/tool_calling/__init__.py
 ai/llm/tool_calling/registry.py
 ai/orchestrator/__init__.py
@@ -32,6 +33,7 @@ ai/rag/prompting/templates.py
 ai/rag/reranker/__init__.py
 ai/rag/reranker/reranker.py
 ai/rag/retriever/__init__.py
+ai/rag/retriever/embedding_retriever.py
 ai/rag/retriever/retriever.py
 ai/vlm/__init__.py
 ai/vlm/evaluators/__init__.py

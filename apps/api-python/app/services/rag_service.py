@@ -9,15 +9,17 @@ So với phiên bản cũ:
 from __future__ import annotations
 
 import logging
+from typing import TYPE_CHECKING
 
 from ai.rag.prompting.templates import trim_quote
-from ai.rag.retriever.embedding_retriever import (
-    EmbeddingRetriever,
-    EmbeddingRetrieverConfig,
-    KnowledgeDocument,
-    get_seed_documents,
-)
-from app.schemas.chat import Citation
+
+if TYPE_CHECKING:
+    from ai.rag.retriever.embedding_retriever import (
+        EmbeddingRetriever,
+        EmbeddingRetrieverConfig,
+        KnowledgeDocument,
+    )
+    from app.schemas.chat import Citation
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +38,17 @@ class RagService:
             1. Khởi tạo EmbeddingRetriever với ChromaDB.
             2. Nếu collection trống, tự động seed dữ liệu mẫu.
         """
-        self._retriever = EmbeddingRetriever(config or EmbeddingRetrieverConfig())
+        from ai.rag.retriever.embedding_retriever import (
+            EmbeddingRetriever as _Retriever,
+        )
+        from ai.rag.retriever.embedding_retriever import (
+            EmbeddingRetrieverConfig as _Config,
+        )
+        from ai.rag.retriever.embedding_retriever import (
+            get_seed_documents,
+        )
+
+        self._retriever = _Retriever(config or _Config())
 
         # Auto-seed nếu collection trống
         if self._retriever.collection_size == 0:
@@ -49,7 +61,7 @@ class RagService:
     # Properties
     # ------------------------------------------------------------------
     @property
-    def retriever(self) -> EmbeddingRetriever:
+    def retriever(self) -> EmbeddingRetriever:  # type: ignore[name-defined]
         """Trả về instance của EmbeddingRetriever."""
         return self._retriever
 
@@ -62,7 +74,7 @@ class RagService:
         context_scope: str,
         tenant_id: str,
         top_k: int = 3,
-    ) -> list[Citation]:
+    ) -> list[Citation]:  # type: ignore[name-defined]
         """
         Truy xuất context từ knowledge base.
 
@@ -117,7 +129,7 @@ class RagService:
     # ------------------------------------------------------------------
     # Maintenance
     # ------------------------------------------------------------------
-    def index_document(self, document: KnowledgeDocument) -> None:
+    def index_document(self, document: KnowledgeDocument) -> None:  # type: ignore[name-defined]
         """
         Thêm một document vào knowledge base.
 
@@ -127,7 +139,7 @@ class RagService:
         count = self._retriever.index([document])
         logger.info("Indexed document %s (%d added).", document.source_id, count)
 
-    def index_documents(self, documents: list[KnowledgeDocument]) -> int:
+    def index_documents(self, documents: list[KnowledgeDocument]) -> int:  # type: ignore[name-defined]
         """
         Thêm nhiều documents vào knowledge base.
 
@@ -141,6 +153,8 @@ class RagService:
 
     def reset_knowledge_base(self) -> None:
         """Xóa toàn bộ knowledge base và seed lại."""
+        from ai.rag.retriever.embedding_retriever import get_seed_documents
+
         self._retriever.clear()
         self._retriever.index(get_seed_documents())
         logger.info("🔄 Knowledge base đã được reset và seed lại.")
