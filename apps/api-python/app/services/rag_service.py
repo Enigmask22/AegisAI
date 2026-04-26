@@ -12,6 +12,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from ai.rag.prompting.templates import trim_quote
+from app.schemas.chat import Citation
 
 if TYPE_CHECKING:
     from ai.rag.retriever.embedding_retriever import (
@@ -19,7 +20,6 @@ if TYPE_CHECKING:
         EmbeddingRetrieverConfig,
         KnowledgeDocument,
     )
-    from app.schemas.chat import Citation
 
 logger = logging.getLogger(__name__)
 

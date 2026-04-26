@@ -15,10 +15,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-import chromadb
-from chromadb.config import Settings as ChromaSettings
-from sentence_transformers import SentenceTransformer
-
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -72,21 +68,25 @@ class EmbeddingRetriever:
             2. Khởi tạo ChromaDB client (persistent).
             3. Get hoặc create collection.
         """
+        import chromadb as _chromadb
+        from chromadb.config import Settings as _ChromaSettings
+        from sentence_transformers import SentenceTransformer as _SentenceTransformer
+
         self._config = config or EmbeddingRetrieverConfig()
 
         # Load embedding model
         logger.info("Đang load embedding model: %s", self._config.model_name)
-        self._embedding_model = SentenceTransformer(self._config.model_name)
-        self._embedding_dim = self._embedding_model.get_sentence_embedding_dimension()
+        self._embedding_model = _SentenceTransformer(self._config.model_name)
+        self._embedding_dim = self._embedding_model.get_embedding_dimension()
         logger.info("✅ Embedding model loaded. Dim=%d", self._embedding_dim)
 
         # Khởi tạo ChromaDB
         persist_path = Path(self._config.persist_directory)
         persist_path.mkdir(parents=True, exist_ok=True)
 
-        self._chroma_client = chromadb.PersistentClient(
+        self._chroma_client = _chromadb.PersistentClient(
             path=str(persist_path),
-            settings=ChromaSettings(anonymized_telemetry=False),
+            settings=_ChromaSettings(anonymized_telemetry=False),
         )
 
         # Get hoặc create collection
@@ -199,12 +199,18 @@ class EmbeddingRetriever:
             2. Query ChromaDB với metadata filter.
             3. Trả về kết quả đã sắp xếp.
         """
-        # Xây dựng filter
-        where_filter: dict[str, Any] = {}
+        # Xây dựng filter (ChromaDB where chỉ nhận 1 operator hoặc $and/$or)
+        conditions: list[dict[str, Any]] = []
         if access_scope:
-            where_filter["access_scope"] = access_scope
+            conditions.append({"access_scope": access_scope})
         if tenant_id:
-            where_filter["tenant_id"] = {"$in": ["global", tenant_id]}
+            conditions.append({"tenant_id": {"$in": ["global", tenant_id]}})
+
+        where_clause: dict[str, Any] | None = None
+        if len(conditions) == 1:
+            where_clause = conditions[0]
+        elif len(conditions) > 1:
+            where_clause = {"$and": conditions}
 
         # Embed query
         query_embedding = self._embedding_model.encode(
@@ -216,7 +222,7 @@ class EmbeddingRetriever:
         results = self._collection.query(
             query_embeddings=[query_embedding],
             n_results=top_k,
-            where=where_filter if where_filter else None,
+            where=where_clause,
             include=["documents", "metadatas", "distances"],
         )
 
