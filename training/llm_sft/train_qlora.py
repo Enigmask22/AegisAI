@@ -39,7 +39,7 @@ from transformers import (
     BitsAndBytesConfig,
     TrainingArguments,
 )
-from trl import SFTTrainer, DataCollatorForCompletionOnlyLM
+from trl import DataCollatorForCompletionOnlyLM, SFTTrainer
 
 # Thêm project root vào PYTHONPATH
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
