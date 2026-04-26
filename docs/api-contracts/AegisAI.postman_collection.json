@@ -1,0 +1,133 @@
+{
+  "info": {
+    "name": "AegisAI Enterprise Copilot",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_postman_id": "aegisai-enterprise-copilot-collection"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000"
+    },
+    {
+      "key": "userRole",
+      "value": "admin"
+    },
+    {
+      "key": "tenantId",
+      "value": "tenant_alpha"
+    },
+    {
+      "key": "userId",
+      "value": "user_001"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/health",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "health"]
+        }
+      }
+    },
+    {
+      "name": "Metrics",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/metrics",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "metrics"]
+        }
+      }
+    },
+    {
+      "name": "Generate Insights",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-User-Role", "value": "{{userRole}}" },
+          { "key": "X-Tenant-Id", "value": "{{tenantId}}" },
+          { "key": "X-User-Id", "value": "{{userId}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"window_days\": 30\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/insights/accounts/acc_001",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "insights", "accounts", "acc_001"]
+        }
+      }
+    },
+    {
+      "name": "Chat Query",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-User-Role", "value": "{{userRole}}" },
+          { "key": "X-Tenant-Id", "value": "{{tenantId}}" },
+          { "key": "X-User-Id", "value": "{{userId}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"user_id\": \"user_001\",\n  \"query\": \"Need contract renewal support\",\n  \"context_scope\": \"internal\",\n  \"tool_mode\": \"strict\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/chat/query",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "chat", "query"]
+        }
+      }
+    },
+    {
+      "name": "Intent Classify",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-User-Role", "value": "{{userRole}}" },
+          { "key": "X-Tenant-Id", "value": "{{tenantId}}" },
+          { "key": "X-User-Id", "value": "{{userId}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"text\": \"urgent incident escalation\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/intent/classify",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "intent", "classify"]
+        }
+      }
+    },
+    {
+      "name": "VLM Analyze",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-User-Role", "value": "{{userRole}}" },
+          { "key": "X-Tenant-Id", "value": "{{tenantId}}" },
+          { "key": "X-User-Id", "value": "{{userId}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"image_or_pdf\": \"contract_scan.pdf\",\n  \"question\": \"Dieu khoan gia han la gi?\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/vlm/analyze",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "vlm", "analyze"]
+        }
+      }
+    }
+  ]
+}

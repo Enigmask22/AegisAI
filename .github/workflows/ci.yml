@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+
+jobs:
+  python-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m venv .venv
+          source .venv/bin/activate
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Lint
+        run: |
+          source .venv/bin/activate
+          ruff check .
+
+      - name: Run tests
+        run: |
+          source .venv/bin/activate
+          pytest
+
+      - name: Run smoke pipelines
+        run: |
+          source .venv/bin/activate
+          python pipelines/scheduled_jobs/nightly.py
+          python evaluation/offline/run_offline_eval.py
+          python training/compression/benchmark_quant.py
+
+      - name: Release gate
+        run: |
+          source .venv/bin/activate
+          python evaluation/offline/check_release_gate.py
+
+  gateway-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install gateway dependencies
+        run: npm --prefix apps/gateway-node install
+
+      - name: Build gateway
+        run: npm --prefix apps/gateway-node run build
+
+  security-scan-placeholder:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate security artifacts
+        run: |
+          test -f docs/runbooks/security_checklist.md
+          test -f docs/architecture/threat_model.md

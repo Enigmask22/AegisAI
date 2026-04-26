@@ -1,0 +1,9 @@
+model_family: minilm-classifier
+max_len: 256
+optimizer: adamw
+learning_rate: 2e-5
+batch_size: 16
+epochs: 3
+early_stopping_patience: 2
+weighted_loss: true
+target_metric: macro_f1

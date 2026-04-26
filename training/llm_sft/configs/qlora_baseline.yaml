@@ -1,0 +1,22 @@
+model_name: qwen-3b-instruct
+load_in_4bit: true
+bnb_4bit_quant_type: nf4
+bnb_4bit_use_double_quant: true
+bnb_4bit_compute_dtype: bf16
+lora_r: 16
+lora_alpha: 32
+lora_dropout: 0.05
+target_modules:
+  - q_proj
+  - k_proj
+  - v_proj
+  - o_proj
+  - gate_proj
+  - up_proj
+  - down_proj
+seq_len: 1024
+micro_batch_size: 1
+gradient_accumulation_steps: 16
+learning_rate: 2e-4
+warmup_ratio: 0.03
+epochs: 1

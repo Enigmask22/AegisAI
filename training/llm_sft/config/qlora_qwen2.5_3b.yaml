@@ -1,0 +1,60 @@
+# QLoRA Fine-tuning Config cho Qwen2.5-3B-Instruct
+# Sử dụng cho domain: Enterprise Copilot (IT support, compliance, legal)
+
+# ── Model ──────────────────────────────────────────────────────────
+model_name_or_path: "Qwen/Qwen2.5-3B-Instruct"
+use_flash_attention_2: false
+trust_remote_code: true
+
+# ── Quantization (4bit bitsandbytes NF4) ───────────────────────────
+load_in_4bit: true
+bnb_4bit_quant_type: "nf4"
+bnb_4bit_use_double_quant: true
+bnb_4bit_compute_dtype: "bfloat16"
+
+# ── LoRA Adapter ───────────────────────────────────────────────────
+# target_modules: tất cả Q/K/V/O projection + MLP projection của Qwen2
+# lora_r=16, alpha=32: standard recommendation cho 3B model
+lora_r: 16
+lora_alpha: 32
+lora_dropout: 0.05
+lora_target_modules:
+  - "q_proj"
+  - "k_proj"
+  - "v_proj"
+  - "o_proj"
+  - "gate_proj"
+  - "up_proj"
+  - "down_proj"
+
+# ── Dataset ────────────────────────────────────────────────────────
+dataset_path: "data/training/alpaca_enterprise.jsonl"
+max_seq_length: 512
+packing: false
+response_template: "### Response:"
+
+# ── Training Hyperparameters ───────────────────────────────────────
+# GPU: 12 GB VRAM (RTX 3060, T4 16GB)
+# effective_batch_size = per_device * gradient_accumulation = 1 * 4 = 4
+output_dir: "./models/qlora-enterprise-copilot"
+num_train_epochs: 3
+per_device_train_batch_size: 1
+gradient_accumulation_steps: 4
+learning_rate: 2.0e-4
+lr_scheduler_type: "cosine"
+warmup_ratio: 0.03
+logging_steps: 10
+save_steps: 200
+save_total_limit: 2
+bf16: true
+fp16: false
+optim: "paged_adamw_8bit"
+max_grad_norm: 0.3
+weight_decay: 0.001
+seed: 42
+dataloader_num_workers: 0
+remove_unused_columns: false
+report_to: "none"
+
+# ── Post-training ──────────────────────────────────────────────────
+merge_before_save: true

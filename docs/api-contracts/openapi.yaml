@@ -1,0 +1,211 @@
+openapi: 3.0.3
+info:
+  title: AegisAI Enterprise Copilot API
+  version: 0.1.0
+  description: API contracts cho insight, chat, intent và VLM analyze.
+servers:
+  - url: http://127.0.0.1:8000
+paths:
+  /api/v1/health:
+    get:
+      summary: Health check
+      responses:
+        "200":
+          description: Service healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+  /api/v1/metrics:
+    get:
+      summary: Prometheus metrics
+      responses:
+        "200":
+          description: Metrics payload
+          content:
+            text/plain:
+              schema:
+                type: string
+  /api/v1/insights/accounts/{account_id}:
+    post:
+      summary: Generate account insights
+      parameters:
+        - in: path
+          name: account_id
+          required: true
+          schema:
+            type: string
+        - $ref: "#/components/parameters/XUserRole"
+        - $ref: "#/components/parameters/XTenantId"
+        - $ref: "#/components/parameters/XUserId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                window_days:
+                  type: integer
+                  minimum: 1
+                  maximum: 365
+      responses:
+        "200":
+          description: Insight response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  summary:
+                    type: string
+                  risk_level:
+                    type: string
+                  opportunities:
+                    type: array
+                    items:
+                      type: string
+                  recommended_actions:
+                    type: array
+                    items:
+                      type: string
+                  evidence_refs:
+                    type: array
+                    items:
+                      type: string
+  /api/v1/chat/query:
+    post:
+      summary: Query enterprise assistant
+      parameters:
+        - $ref: "#/components/parameters/XUserRole"
+        - $ref: "#/components/parameters/XTenantId"
+        - $ref: "#/components/parameters/XUserId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                user_id:
+                  type: string
+                query:
+                  type: string
+                context_scope:
+                  type: string
+                tool_mode:
+                  type: string
+      responses:
+        "200":
+          description: Chat response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  answer:
+                    type: string
+                  citations:
+                    type: array
+                    items:
+                      type: object
+                  tools_used:
+                    type: array
+                    items:
+                      type: string
+                  confidence:
+                    type: number
+                    format: float
+  /api/v1/intent/classify:
+    post:
+      summary: Classify user intent
+      parameters:
+        - $ref: "#/components/parameters/XUserRole"
+        - $ref: "#/components/parameters/XTenantId"
+        - $ref: "#/components/parameters/XUserId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                text:
+                  type: string
+      responses:
+        "200":
+          description: Intent response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  intent:
+                    type: string
+                  score:
+                    type: number
+                  route_target:
+                    type: string
+  /api/v1/vlm/analyze:
+    post:
+      summary: Analyze image/pdf question
+      parameters:
+        - $ref: "#/components/parameters/XUserRole"
+        - $ref: "#/components/parameters/XTenantId"
+        - $ref: "#/components/parameters/XUserId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                image_or_pdf:
+                  type: string
+                question:
+                  type: string
+      responses:
+        "200":
+          description: VLM analysis response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  extracted_text:
+                    type: string
+                  answer:
+                    type: string
+                  bbox_refs:
+                    type: array
+                    items:
+                      type: string
+                    nullable: true
+                  confidence:
+                    type: number
+components:
+  parameters:
+    XUserRole:
+      in: header
+      name: X-User-Role
+      required: true
+      schema:
+        type: string
+      description: Role của caller, ví dụ admin/sales/support/legal/ops.
+    XTenantId:
+      in: header
+      name: X-Tenant-Id
+      required: true
+      schema:
+        type: string
+      description: Tenant scope của request.
+    XUserId:
+      in: header
+      name: X-User-Id
+      required: false
+      schema:
+        type: string
+      description: User identifier phục vụ audit trace.

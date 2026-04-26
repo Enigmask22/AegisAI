@@ -1,0 +1,13 @@
+FROM cgr.dev/chainguard/node:latest-dev
+
+WORKDIR /app
+
+COPY apps/gateway-node/package.json apps/gateway-node/tsconfig.json /app/
+RUN npm install
+
+COPY apps/gateway-node/src /app/src
+RUN npm run build
+
+EXPOSE 8080
+
+CMD ["npm", "run", "start"]

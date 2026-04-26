@@ -1,0 +1,14 @@
+{
+  "name": "aegisai-enterprise-copilot",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/gateway-node"
+  ],
+  "scripts": {
+    "dev:api": "uvicorn app.main:app --reload --app-dir apps/api-python",
+    "dev:gateway": "npm --workspace apps/gateway-node run dev",
+    "test:python": "pytest",
+    "lint:python": "ruff check ."
+  }
+}

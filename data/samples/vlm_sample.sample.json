@@ -1,0 +1,14 @@
+[
+  {
+    "image_path": "samples/docs/contract_001.png",
+    "question": "Thời hạn thông báo hủy gia hạn là bao nhiêu ngày?",
+    "expected_answer": "30 ngày",
+    "task_type": "contract_clause"
+  },
+  {
+    "image_path": "samples/charts/churn_dashboard.png",
+    "question": "Tỷ lệ churn tháng gần nhất là bao nhiêu?",
+    "expected_answer": "5.2%",
+    "task_type": "chart_reasoning"
+  }
+]

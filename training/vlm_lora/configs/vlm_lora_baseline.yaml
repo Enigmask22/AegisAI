@@ -1,0 +1,11 @@
+model_name: qwen2-vl-2b-instruct
+freeze_vision_encoder: true
+train_projector_only: true
+image_resolution: 448
+lora_r: 8
+lora_alpha: 16
+lora_dropout: 0.05
+micro_batch_size: 1
+gradient_accumulation_steps: 16
+learning_rate: 1e-4
+epochs: 1

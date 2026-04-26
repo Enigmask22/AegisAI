@@ -1,0 +1,305 @@
+"""Embedding Retriever dùng Sentence-Transformers + FAISS/ChromaDB.
+
+Kiến trúc:
+- Model embedding: all-MiniLM-L6-v2 (384-dim, nhẹ, nhanh).
+- Vector store: ChromaDB (persistent) với FAISS backend.
+- Indexing: Thêm document vào store theo batch.
+- Retrieval: Tìm kiếm semantic top-k + filter theo metadata (access_scope, tenant_id).
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import chromadb
+from chromadb.config import Settings as ChromaSettings
+from sentence_transformers import SentenceTransformer
+
+logger = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# Config
+# ---------------------------------------------------------------------------
+DEFAULT_EMBEDDING_MODEL: str = "all-MiniLM-L6-v2"
+DEFAULT_COLLECTION_NAME: str = "aegisai_knowledge"
+DEFAULT_PERSIST_DIR: str = "./data/chroma_db"
+
+
+@dataclass
+class EmbeddingRetrieverConfig:
+    """Cấu hình cho Embedding Retriever."""
+
+    model_name: str = DEFAULT_EMBEDDING_MODEL
+    collection_name: str = DEFAULT_COLLECTION_NAME
+    persist_directory: str = DEFAULT_PERSIST_DIR
+    batch_size: int = 64
+    distance_metric: str = "cosine"
+
+
+# ---------------------------------------------------------------------------
+# Schema cho document
+# ---------------------------------------------------------------------------
+@dataclass
+class KnowledgeDocument:
+    """Document trong knowledge base."""
+
+    source_id: str
+    content: str
+    access_scope: str = "internal"
+    tenant_id: str = "global"
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+
+# ---------------------------------------------------------------------------
+# Retriever
+# ---------------------------------------------------------------------------
+class EmbeddingRetriever:
+    """Retriever sử dụng embedding model + ChromaDB vector store."""
+
+    def __init__(self, config: EmbeddingRetrieverConfig | None = None) -> None:
+        """
+        Khởi tạo retriever.
+
+        Input:
+            config: EmbeddingRetrieverConfig | None - Cấu hình. None => dùng mặc định.
+
+        Flow:
+            1. Load embedding model.
+            2. Khởi tạo ChromaDB client (persistent).
+            3. Get hoặc create collection.
+        """
+        self._config = config or EmbeddingRetrieverConfig()
+
+        # Load embedding model
+        logger.info("Đang load embedding model: %s", self._config.model_name)
+        self._embedding_model = SentenceTransformer(self._config.model_name)
+        self._embedding_dim = self._embedding_model.get_sentence_embedding_dimension()
+        logger.info("✅ Embedding model loaded. Dim=%d", self._embedding_dim)
+
+        # Khởi tạo ChromaDB
+        persist_path = Path(self._config.persist_directory)
+        persist_path.mkdir(parents=True, exist_ok=True)
+
+        self._chroma_client = chromadb.PersistentClient(
+            path=str(persist_path),
+            settings=ChromaSettings(anonymized_telemetry=False),
+        )
+
+        # Get hoặc create collection
+        try:
+            self._collection = self._chroma_client.get_collection(
+                name=self._config.collection_name,
+            )
+            logger.info("📂 Collection '%s' đã tồn tại (%d docs).",
+                        self._config.collection_name,
+                        self._collection.count())
+        except Exception:
+            self._collection = self._chroma_client.create_collection(
+                name=self._config.collection_name,
+                metadata={"hnsw:space": self._config.distance_metric},
+            )
+            logger.info("📂 Đã tạo collection mới: %s", self._config.collection_name)
+
+    # ------------------------------------------------------------------
+    # Properties
+    # ------------------------------------------------------------------
+    @property
+    def collection_size(self) -> int:
+        """Số lượng document trong collection."""
+        return self._collection.count()
+
+    @property
+    def embedding_dim(self) -> int:
+        """Số chiều của vector embedding."""
+        return self._embedding_dim
+
+    # ------------------------------------------------------------------
+    # Indexing
+    # ------------------------------------------------------------------
+    def index(self, documents: list[KnowledgeDocument]) -> int:
+        """
+        Thêm documents vào vector store.
+
+        Input:
+            documents: list[KnowledgeDocument] - Danh sách document cần index.
+
+        Output:
+            int - Số lượng document đã thêm thành công.
+
+        Flow:
+            1. Tạo embedding cho từng document content.
+            2. Thêm vào ChromaDB với metadata (source_id, access_scope, tenant_id).
+        """
+        if not documents:
+            return 0
+
+        # Chuẩn bị dữ liệu
+        ids: list[str] = []
+        contents: list[str] = []
+        metadatas: list[dict[str, Any]] = []
+
+        for doc in documents:
+            ids.append(doc.source_id)
+            contents.append(doc.content)
+            metadatas.append({
+                "source_id": doc.source_id,
+                "access_scope": doc.access_scope,
+                "tenant_id": doc.tenant_id,
+                **doc.metadata,
+            })
+
+        # Tạo embeddings
+        logger.info("Đang tạo embedding cho %d documents...", len(contents))
+        embeddings = self._embedding_model.encode(
+            contents,
+            batch_size=self._config.batch_size,
+            show_progress_bar=False,
+            convert_to_numpy=True,
+        ).tolist()
+
+        # Thêm vào collection
+        self._collection.add(
+            ids=ids,
+            embeddings=embeddings,  # type: ignore[arg-type]
+            documents=contents,
+            metadatas=metadatas,  # type: ignore[arg-type]
+        )
+
+        logger.info("✅ Indexed %d documents.", len(documents))
+        return len(documents)
+
+    # ------------------------------------------------------------------
+    # Retrieval
+    # ------------------------------------------------------------------
+    def retrieve(
+        self,
+        query: str,
+        top_k: int = 5,
+        access_scope: str | None = None,
+        tenant_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """
+        Tìm kiếm top-k document tương đồng nhất với query.
+
+        Input:
+            query: str - Câu truy vấn.
+            top_k: int - Số lượng kết quả trả về.
+            access_scope: str | None - Lọc theo phạm vi truy cập.
+            tenant_id: str | None - Lọc theo tenant.
+
+        Output:
+            list[dict] - Danh sách kết quả với keys: source_id, content, score, metadata.
+
+        Flow:
+            1. Embed query.
+            2. Query ChromaDB với metadata filter.
+            3. Trả về kết quả đã sắp xếp.
+        """
+        # Xây dựng filter
+        where_filter: dict[str, Any] = {}
+        if access_scope:
+            where_filter["access_scope"] = access_scope
+        if tenant_id:
+            where_filter["tenant_id"] = {"$in": ["global", tenant_id]}
+
+        # Embed query
+        query_embedding = self._embedding_model.encode(
+            [query],
+            convert_to_numpy=True,
+        ).tolist()[0]
+
+        # Query
+        results = self._collection.query(
+            query_embeddings=[query_embedding],
+            n_results=top_k,
+            where=where_filter if where_filter else None,
+            include=["documents", "metadatas", "distances"],
+        )
+
+        # Format kết quả
+        formatted: list[dict[str, Any]] = []
+        if results["ids"] and results["ids"][0]:
+            for idx, doc_id in enumerate(results["ids"][0]):
+                distance = results["distances"][0][idx] if results["distances"] else 0.0
+                score = 1.0 / (1.0 + distance)  # cosine distance -> similarity
+                metadata = results["metadatas"][0][idx] if results["metadatas"] else {}
+
+                formatted.append({
+                    "source_id": metadata.get("source_id", doc_id),
+                    "content": results["documents"][0][idx] if results["documents"] else "",
+                    "score": round(score, 4),
+                    "metadata": metadata,
+                })
+
+        logger.debug("Retrieved %d docs for query: %.50s...", len(formatted), query)
+        return formatted
+
+    # ------------------------------------------------------------------
+    # Maintenance
+    # ------------------------------------------------------------------
+    def clear(self) -> None:
+        """Xóa toàn bộ dữ liệu trong collection và tạo lại."""
+        self._chroma_client.delete_collection(self._config.collection_name)
+        self._collection = self._chroma_client.create_collection(
+            name=self._config.collection_name,
+            metadata={"hnsw:space": self._config.distance_metric},
+        )
+        logger.info("🧹 Collection '%s' đã được reset.", self._config.collection_name)
+
+    def get_count(self) -> int:
+        """Trả về số lượng document hiện tại."""
+        return self._collection.count()
+
+
+# ---------------------------------------------------------------------------
+# Seed data helper
+# ---------------------------------------------------------------------------
+def get_seed_documents() -> list[KnowledgeDocument]:
+    """Trả về danh sách document mẫu để khởi tạo knowledge base."""
+    return [
+        KnowledgeDocument(
+            source_id="policy-security-001",
+            content="Mọi truy vấn dữ liệu nhạy cảm phải có kiểm tra RBAC và audit log đầy đủ. Hệ thống ghi nhận mọi thao tác truy xuất dữ liệu của người dùng.",
+            access_scope="internal",
+            tenant_id="global",
+        ),
+        KnowledgeDocument(
+            source_id="sop-support-015",
+            content="Khi sự cố mức nghiêm trọng cao (P1), phải tạo ticket escalation trong 15 phút và thông báo cho đội ngũ trực ban. SLA phản hồi tối đa 30 phút.",
+            access_scope="internal",
+            tenant_id="global",
+        ),
+        KnowledgeDocument(
+            source_id="contract-template-2026",
+            content="Điều khoản gia hạn tự động có thể hủy trước 30 ngày nếu có thông báo bằng văn bản. Khách hàng cần gửi yêu cầu qua email chính thức.",
+            access_scope="confidential",
+            tenant_id="tenant_alpha",
+        ),
+        KnowledgeDocument(
+            source_id="product-faq-analytics",
+            content="Gói analytics nâng cao gồm dashboard churn prediction và account health scoring. Tích hợp được với CRM và data warehouse.",
+            access_scope="internal",
+            tenant_id="global",
+        ),
+        KnowledgeDocument(
+            source_id="compliance-gdpr-2026",
+            content="Dữ liệu cá nhân của khách hàng EU phải được lưu trữ trong region châu Âu. Quyền được xóa (right to erasure) phải được xử lý trong 30 ngày.",
+            access_scope="internal",
+            tenant_id="global",
+        ),
+        KnowledgeDocument(
+            source_id="onboarding-guide-v2",
+            content="Quy trình onboarding khách hàng mới gồm 3 bước: KYC verification, contract signing, và account activation. Thời gian trung bình 2 ngày làm việc.",
+            access_scope="internal",
+            tenant_id="global",
+        ),
+        KnowledgeDocument(
+            source_id="api-rate-limit-policy",
+            content="Rate limit mặc định là 100 requests/phút cho mỗi API key. Có thể nâng lên 1000 requests/phút cho gói enterprise theo thỏa thuận riêng.",
+            access_scope="internal",
+            tenant_id="global",
+        ),
+    ]

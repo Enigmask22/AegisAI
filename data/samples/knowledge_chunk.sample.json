@@ -1,0 +1,18 @@
+[
+  {
+    "chunk_id": "policy-security-001::0",
+    "source_id": "policy-security-001",
+    "content": "Mọi truy vấn dữ liệu nhạy cảm phải có kiểm tra RBAC và audit log đầy đủ.",
+    "embedding": [],
+    "pii_masked": true,
+    "access_scope": "internal"
+  },
+  {
+    "chunk_id": "contract-template-2026::0",
+    "source_id": "contract-template-2026",
+    "content": "Điều khoản gia hạn tự động có thể hủy trước 30 ngày nếu có thông báo bằng văn bản.",
+    "embedding": [],
+    "pii_masked": true,
+    "access_scope": "confidential"
+  }
+]

@@ -1,0 +1,29 @@
+groups:
+  - name: aegis_alerts
+    rules:
+      - alert: HighApiErrorRate
+        expr: sum(rate(http_requests_total{job="aegis-api",status=~"5.."}[5m])) / sum(rate(http_requests_total{job="aegis-api"}[5m])) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "API error rate vượt ngưỡng"
+          description: "Tỷ lệ 5xx của API > 5% trong 10 phút."
+
+      - alert: HighApiLatencyP95
+        expr: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{job="aegis-api"}[5m])) by (le)) > 3
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "API p95 latency cao"
+          description: "p95 latency của API vượt 3 giây trong 10 phút."
+
+      - alert: RetrievalQualityDrop
+        expr: avg_over_time(aegis_rag_grounded_rate[30m]) < 0.80
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Grounded answer rate suy giảm"
+          description: "Tỷ lệ grounded answer thấp hơn 0.80 trong 15 phút."

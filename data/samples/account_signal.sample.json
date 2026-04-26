@@ -1,0 +1,18 @@
+[
+  {
+    "account_id": "acc_001",
+    "company_size": 1200,
+    "engagement_score": 0.82,
+    "deal_velocity_30d": 0.75,
+    "renewal_risk_score": 0.21,
+    "updated_at": "2026-04-12T19:00:00Z"
+  },
+  {
+    "account_id": "acc_002",
+    "company_size": 340,
+    "engagement_score": 0.41,
+    "deal_velocity_30d": 0.3,
+    "renewal_risk_score": 0.77,
+    "updated_at": "2026-04-12T19:00:00Z"
+  }
+]

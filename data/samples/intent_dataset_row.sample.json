@@ -1,0 +1,18 @@
+[
+  {
+    "text": "Need pricing and feature comparison",
+    "intent_label": "product_question",
+    "language": "en",
+    "metadata": {
+      "channel": "chat"
+    }
+  },
+  {
+    "text": "Điều khoản gia hạn hợp đồng là gì",
+    "intent_label": "contract_issue",
+    "language": "vi",
+    "metadata": {
+      "channel": "ticket"
+    }
+  }
+]

@@ -1,0 +1,37 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aegis-api-python
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: aegis-api-python
+  template:
+    metadata:
+      labels:
+        app: aegis-api-python
+    spec:
+      containers:
+        - name: api-python
+          image: aegis/api-python:latest
+          ports:
+            - containerPort: 8000
+          env:
+            - name: STRICT_MODE
+              value: "true"
+            - name: ENVIRONMENT
+              value: "production"
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: aegis-api-python
+spec:
+  selector:
+    app: aegis-api-python
+  ports:
+    - protocol: TCP
+      port: 8000
+      targetPort: 8000

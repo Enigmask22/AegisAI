@@ -1,0 +1,35 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aegis-gateway-node
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: aegis-gateway-node
+  template:
+    metadata:
+      labels:
+        app: aegis-gateway-node
+    spec:
+      containers:
+        - name: gateway-node
+          image: aegis/gateway-node:latest
+          ports:
+            - containerPort: 8080
+          env:
+            - name: PYTHON_API_BASE_URL
+              value: http://aegis-api-python:8000
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: aegis-gateway-node
+spec:
+  selector:
+    app: aegis-gateway-node
+  ports:
+    - protocol: TCP
+      port: 8080
+      targetPort: 8080

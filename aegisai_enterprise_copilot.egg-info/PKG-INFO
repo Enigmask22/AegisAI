@@ -1,0 +1,86 @@
+Metadata-Version: 2.4
+Name: aegisai-enterprise-copilot
+Version: 0.1.0
+Summary: Nền tảng enterprise AI copilot với LLM, VLM, Agentic RAG và MLOps.
+Requires-Python: >=3.11
+Description-Content-Type: text/markdown
+Requires-Dist: fastapi>=0.115.0
+Requires-Dist: uvicorn[standard]>=0.30.0
+Requires-Dist: pydantic>=2.8.0
+Requires-Dist: pydantic-settings>=2.3.4
+Requires-Dist: httpx>=0.27.0
+Requires-Dist: prometheus-client>=0.20.0
+Requires-Dist: PyYAML>=6.0.1
+Provides-Extra: dev
+Requires-Dist: pytest>=8.3.0; extra == "dev"
+Requires-Dist: pytest-cov>=5.0.0; extra == "dev"
+Requires-Dist: ruff>=0.5.0; extra == "dev"
+
+# AegisAI Enterprise Copilot
+
+Nền tảng AI enterprise mô phỏng production gồm LLM, VLM, Agentic RAG, intent routing và MLOps lifecycle.
+
+## 1. Kiến trúc chính
+
+- `apps/api-python`: FastAPI phục vụ API chính cho insights, chat, intent, VLM.
+- `apps/gateway-node`: Node.js gateway cho webhook/integration.
+- `ai/`: Runtime modules cho orchestrator, RAG, LLM, VLM, intent.
+- `pipelines/`: Ingestion, feature, indexing, scheduled jobs.
+- `training/`: Baseline scripts và configs cho llm/vlm/intent/distillation/compression.
+- `evaluation/`: Bộ đánh giá offline/online/redteam.
+- `infra/`: Docker, k8s, monitoring, terraform skeleton.
+
+## 2. Cài đặt local bằng `.venv` (bắt buộc)
+
+PowerShell:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -e ".[dev]"
+```
+
+## 3. Chạy API
+
+```powershell
+uvicorn app.main:app --reload --app-dir apps/api-python
+```
+
+Health check:
+
+`GET http://127.0.0.1:8000/api/v1/health`
+
+## 4. Chạy test
+
+```powershell
+pytest
+```
+
+## 5. Endpoint MVP
+
+- `POST /api/v1/insights/accounts/{account_id}`
+- `POST /api/v1/chat/query`
+- `POST /api/v1/intent/classify`
+- `POST /api/v1/vlm/analyze`
+
+## 6. Tài liệu nhanh
+
+- Kiến trúc: `docs/architecture/system_overview.md`
+- Data contracts: `docs/architecture/data_contracts.md`
+- Threat model: `docs/architecture/threat_model.md`
+- API contracts: `docs/api-contracts/openapi-summary.md`
+- OpenAPI spec: `docs/api-contracts/openapi.yaml`
+- Postman collection: `docs/api-contracts/AegisAI.postman_collection.json`
+- Runbook local: `docs/runbooks/local_setup.md`
+- Security checklist: `docs/runbooks/security_checklist.md`
+- Demo script: `docs/runbooks/demo_script.md`
+- Release notes: `docs/runbooks/release_notes_v0.1.0.md`
+
+## 7. Validation nhanh (khuyến nghị)
+
+```powershell
+.\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe -m pytest
+npm --prefix apps/gateway-node run build
+```
