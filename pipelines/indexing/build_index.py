@@ -9,7 +9,7 @@ LOGGER = logging.getLogger(__name__)
 REQUIRED_DOC_FIELDS = frozenset({"source_id", "content", "access_scope", "tenant_id"})
 
 
-def build_index(docs_file: Path, output_file: Path, chunk_size: int = 180) -> Path:
+def build_index(docs_file: Path, output_file: Path, chunk_size: int = 800) -> Path:
     rows = json.loads(docs_file.read_text(encoding="utf-8"))
     indexed: list[dict[str, str | int | bool | float]] = []
 
