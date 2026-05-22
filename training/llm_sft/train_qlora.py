@@ -323,11 +323,57 @@ class QLoRATrainer:
         trainer.save_model(self._config.output_dir)
         tokenizer.save_pretrained(self._config.output_dir)
 
+        # Save training lineage manifest
+        self._save_lineage_manifest()
+
         logger.info("✅ Huấn luyện hoàn tất. Model lưu tại: %s", self._config.output_dir)
 
         # Merge và save nếu yêu cầu
         if self._config.merge_before_save:
             self._merge_and_save(model, tokenizer)
+
+    def _save_lineage_manifest(self) -> None:
+        """Save training lineage: dataset hash, git SHA, config snapshot, timestamp."""
+        import hashlib
+        from datetime import UTC, datetime
+
+        manifest: dict[str, object] = {
+            "model_name_or_path": self._config.model_name_or_path,
+            "timestamp": datetime.now(UTC).isoformat(),
+        }
+
+        ds_path = Path(self._config.dataset_path)
+        if ds_path.exists():
+            manifest["dataset_file"] = str(ds_path)
+            manifest["dataset_sha256"] = hashlib.sha256(
+                ds_path.read_bytes()
+            ).hexdigest()
+            manifest["dataset_num_samples"] = sum(
+                1 for _ in open(ds_path, encoding="utf-8")
+            )
+
+        try:
+            import subprocess
+            result = subprocess.run(
+                ["git", "rev-parse", "HEAD"],
+                capture_output=True, text=True, timeout=10,
+            )
+            if result.returncode == 0:
+                manifest["git_sha"] = result.stdout.strip()
+        except Exception:
+            manifest["git_sha"] = "unavailable"
+
+        manifest["config"] = {
+            k: v for k, v in self._config.__dict__.items()
+            if not k.startswith("_")
+        }
+
+        manifest_path = Path(self._config.output_dir) / "lineage_manifest.json"
+        manifest_path.write_text(
+            __import__("json").dumps(manifest, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        logger.info("Lineage manifest saved to: %s", manifest_path)
 
     def _merge_and_save(self, peft_model: PeftModel, tokenizer: AutoTokenizer) -> None:
         """

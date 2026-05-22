@@ -49,7 +49,7 @@ app.use((req, res, next) => {
 });
 
 app.use((req, res, next) => {
-  const publicPaths = new Set(["/api/v1/health", "/metrics"]);
+  const publicPaths = new Set(["/api/v1/health", "/api/v1/ready", "/api/v1/metrics", "/metrics"]);
   if (!config.authRequired || publicPaths.has(req.path)) {
     return next();
   }
@@ -58,10 +58,12 @@ app.use((req, res, next) => {
   const tenantId = req.header("x-tenant-id");
   if (!userRole || !tenantId) {
     return res.status(401).json({
-      error: "Thiếu header xác thực X-User-Role hoặc X-Tenant-Id",
+      error: "Missing authentication headers X-User-Role or X-Tenant-Id",
     });
   }
 
+  // NOTE: In production, these headers MUST come from a verified JWT/OIDC
+  // middleware, not directly from the client. See the security checklist.
   return next();
 });
 

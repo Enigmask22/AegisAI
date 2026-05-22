@@ -1,3 +1,12 @@
+import { resolve } from "path";
+
+try {
+  const dotenv = require("dotenv");
+  dotenv.config({ path: resolve(__dirname, "../../../.env") });
+} catch {
+  // dotenv not installed — environment variables must be set externally
+}
+
 export type GatewayConfig = {
   port: number;
   pythonApiBaseUrl: string;

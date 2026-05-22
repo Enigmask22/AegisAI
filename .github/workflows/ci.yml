@@ -1,4 +1,4 @@
-name: CI
+name: AegisAI Enterprise CI/CD
 
 on:
   push:
@@ -6,7 +6,8 @@ on:
   pull_request:
 
 jobs:
-  python-tests:
+  # ── Stage 1+2+3: DATA + MODEL + EVAL ──────────────────────────
+  python-pipeline:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,19 +34,33 @@ jobs:
           source .venv/bin/activate
           pytest
 
-      - name: Run smoke pipelines
+      - name: DATA — Ingestion + Feature Store + Indexing
         run: |
           source .venv/bin/activate
-          python pipelines/scheduled_jobs/nightly.py
-          python evaluation/offline/run_offline_eval.py
-          python training/compression/benchmark_quant.py
+          python pipelines/orchestration/run_enterprise_pipeline.py --stage data
 
-      - name: Release gate
+      - name: MODEL — Intent Training + Quant Benchmark
         run: |
           source .venv/bin/activate
-          python evaluation/offline/check_release_gate.py
+          python pipelines/orchestration/run_enterprise_pipeline.py --stage model
 
-  gateway-build:
+      - name: EVAL — Offline Evaluation + Release Gate
+        run: |
+          source .venv/bin/activate
+          python pipelines/orchestration/run_enterprise_pipeline.py --stage eval
+
+      - name: SERVE — API Validation
+        run: |
+          source .venv/bin/activate
+          python pipelines/orchestration/run_enterprise_pipeline.py --stage serve
+
+      - name: SCALE — Infra Validation
+        run: |
+          source .venv/bin/activate
+          python pipelines/orchestration/run_enterprise_pipeline.py --stage scale
+
+  # ── Stage 4: PRODUCT — Gateway + Web Console Build ─────────────
+  frontend-build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -55,13 +70,18 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Install gateway dependencies
-        run: npm --prefix apps/gateway-node install
+      - name: Build Gateway
+        run: |
+          npm --prefix apps/gateway-node install
+          npm --prefix apps/gateway-node run build
 
-      - name: Build gateway
-        run: npm --prefix apps/gateway-node run build
+      - name: Build Web Console
+        run: |
+          npm --prefix apps/web-console install
+          npm --prefix apps/web-console run build
 
-  security-scan-placeholder:
+  # ── Security validation ───────────────────────────────────────
+  security-check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -69,3 +89,6 @@ jobs:
         run: |
           test -f docs/runbooks/security_checklist.md
           test -f docs/architecture/threat_model.md
+      - name: Check production auth guard
+        run: |
+          grep -q "production.*auth_required" apps/api-python/app/core/config.py && echo "Production guard OK"

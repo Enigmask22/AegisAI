@@ -9,6 +9,7 @@ So với phiên bản cũ:
 from __future__ import annotations
 
 import logging
+from time import perf_counter
 from typing import TYPE_CHECKING
 
 from ai.rag.prompting.templates import trim_quote
@@ -22,6 +23,20 @@ if TYPE_CHECKING:
     )
 
 logger = logging.getLogger(__name__)
+
+
+def _apply_reranker(
+    query: str, results: list[dict[str, object]]
+) -> list[dict[str, object]]:
+    """Apply cross-encoder reranker with lexical fallback."""
+    if len(results) <= 1:
+        return results
+    try:
+        from ai.rag.reranker.reranker import rerank_chunks
+        return rerank_chunks(query, results, len(results))
+    except Exception:
+        logger.debug("Reranker unavailable, using raw retrieval scores.")
+        return results
 
 
 class RagService:
@@ -48,7 +63,12 @@ class RagService:
             get_seed_documents,
         )
 
-        self._retriever = _Retriever(config or _Config())
+        if config is None:
+            from app.core.config import get_settings
+            settings = get_settings()
+            config = _Config(model_name=settings.embedding_model)
+
+        self._retriever = _Retriever(config)
 
         # Auto-seed nếu collection trống
         if self._retriever.collection_size == 0:
@@ -101,23 +121,32 @@ class RagService:
             access_filter = "internal"
             tenant_filter = tenant_id
 
-        # Query vector store
+        # Query vector store — fetch more than needed for post-filtering
+        t0 = perf_counter()
         results = self._retriever.retrieve(
             query=query,
-            top_k=max(top_k, 5),  # lấy nhiều hơn để lọc
+            top_k=max(top_k * 2, 8),
             access_scope=access_filter,
             tenant_id=tenant_filter,
         )
+        logger.info("⏱️  EmbeddingRetriever.retrieve: %.2fs (embed + chroma query)", perf_counter() - t0)
 
-        # Giới hạn kết quả và map sang Citation
+        # Rerank results with cross-encoder + lexical fallback for better precision
+        t0 = perf_counter()
+        reranked = _apply_reranker(query, results[:top_k * 2])
+        logger.info("⏱️  Reranker: %.2fs", perf_counter() - t0)
+
+        # Map to citations, filter by relevance threshold
         citations: list[Citation] = []
-        for r in results[:top_k]:
-            if r["score"] < 0.2:  # threshold similarity tối thiểu
+        for r in reranked:
+            if len(citations) >= top_k:
+                break
+            if r["score"] < 0.15:  # minimum similarity threshold
                 continue
             citations.append(
                 Citation(
                     source_id=r["source_id"],
-                    quote=trim_quote(r["content"], max_chars=200),
+                    quote=trim_quote(r["content"], max_chars=800),
                     score=r["score"],
                 )
             )
@@ -129,15 +158,19 @@ class RagService:
     # ------------------------------------------------------------------
     # Maintenance
     # ------------------------------------------------------------------
-    def index_document(self, document: KnowledgeDocument) -> None:  # type: ignore[name-defined]
+    def index_document(self, document: KnowledgeDocument) -> int:  # type: ignore[name-defined]
         """
         Thêm một document vào knowledge base.
 
         Input:
             document: KnowledgeDocument - Document cần thêm.
+
+        Output:
+            int - Số lượng document đã index (thường là 1).
         """
         count = self._retriever.index([document])
         logger.info("Indexed document %s (%d added).", document.source_id, count)
+        return count
 
     def index_documents(self, documents: list[KnowledgeDocument]) -> int:  # type: ignore[name-defined]
         """

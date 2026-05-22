@@ -3,7 +3,7 @@ name = "aegisai-enterprise-copilot"
 version = "0.1.0"
 description = "Nền tảng enterprise AI copilot với LLM, VLM, Agentic RAG và MLOps."
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.11,<3.13"
 dependencies = [
     # ── API Core ───────────────────────────────────────────
     "fastapi>=0.115.0",
@@ -18,6 +18,10 @@ dependencies = [
     # ── Config & Serialization ─────────────────────────────
     "PyYAML>=6.0.1",
 ]
+
+# NOTE: For production deployments, generate a lockfile with:
+#   pip freeze > requirements.lock.txt
+# Pin model revisions in config YAML files with commit hashes from HuggingFace Hub.
 
 [project.optional-dependencies]
 # ── LLM Inference (GPU recommended) ────────────────────────

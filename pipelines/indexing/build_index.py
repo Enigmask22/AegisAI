@@ -6,12 +6,19 @@ from ai.rag.chunking.chunker import chunk_text
 
 LOGGER = logging.getLogger(__name__)
 
+REQUIRED_DOC_FIELDS = frozenset({"source_id", "content", "access_scope", "tenant_id"})
+
 
 def build_index(docs_file: Path, output_file: Path, chunk_size: int = 180) -> Path:
     rows = json.loads(docs_file.read_text(encoding="utf-8"))
-    indexed: list[dict[str, str | int]] = []
+    indexed: list[dict[str, str | int | bool | float]] = []
 
     for row in rows:
+        missing = REQUIRED_DOC_FIELDS - {k for k, v in row.items() if v}
+        if missing:
+            LOGGER.warning("Document %s missing fields %s — skipping.", row.get("source_id", "?"), missing)
+            continue
+
         chunks = chunk_text(row["content"], chunk_size=chunk_size, overlap=30)
         for index, chunk in enumerate(chunks):
             indexed.append(
@@ -20,12 +27,17 @@ def build_index(docs_file: Path, output_file: Path, chunk_size: int = 180) -> Pa
                     "source_id": row["source_id"],
                     "content": chunk,
                     "access_scope": row["access_scope"],
+                    "tenant_id": row.get("tenant_id", "global"),
+                    "source_version": row.get("source_version", ""),
+                    "pii_masked": row.get("pii_masked", False),
+                    "content_checksum": row.get("content_checksum", ""),
+                    "ingested_at": row.get("ingested_at", 0.0),
                 }
             )
 
     output_file.parent.mkdir(parents=True, exist_ok=True)
     output_file.write_text(json.dumps(indexed, ensure_ascii=False, indent=2), encoding="utf-8")
-    LOGGER.info("Đã build embedding index mock tại: %s", output_file)
+    LOGGER.info("Built index: %d chunks from %d documents at %s.", len(indexed), len(rows), output_file)
     return output_file
 
 

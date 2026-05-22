@@ -1,4 +1,7 @@
+import json
 import logging
+from collections.abc import Iterator
+from time import perf_counter
 
 from ai.orchestrator.critic import CriticAgent
 from ai.orchestrator.planner import PlannerAgent
@@ -12,6 +15,36 @@ from app.services.llm_service import LLMService
 from app.services.rag_service import RagService
 
 logger = logging.getLogger(__name__)
+
+# Rough token estimation: ~4 chars per token for Vietnamese/English mixed text
+_CHARS_PER_TOKEN = 4
+
+
+def _estimate_tokens(text: str) -> int:
+    return len(text) // _CHARS_PER_TOKEN
+
+
+def _trim_citations_to_token_budget(citations: list, max_tokens: int) -> list:
+    """Drop lowest-scoring citations until total quote chars fit in token budget."""
+    if not citations:
+        return citations
+    total_chars = sum(len(c.quote) for c in citations)
+    if _estimate_tokens("x" * total_chars) <= max_tokens:
+        return citations
+    # Keep citations in descending score order until budget exhausted
+    sorted_cites = sorted(citations, key=lambda c: c.score, reverse=True)
+    kept = []
+    char_budget = 0
+    budget_chars = max_tokens * _CHARS_PER_TOKEN
+    for c in sorted_cites:
+        if char_budget + len(c.quote) > budget_chars and kept:
+            logger.info("Token guard: trimmed %d→%d citations (%d→%d est. tokens).",
+                         len(citations), len(kept),
+                         _estimate_tokens("x" * total_chars), _estimate_tokens("x" * char_budget))
+            break
+        kept.append(c)
+        char_budget += len(c.quote)
+    return kept
 
 
 class ChatService:
@@ -32,15 +65,58 @@ class ChatService:
         self._critic = CriticAgent()
 
     def query(self, payload: ChatQueryRequest, tenant_id: str) -> ChatQueryResponse:
-        intent_result = self._intent_service.classify(payload.query, tenant_id=tenant_id)
-        _ = self._planner.build_plan(query=payload.query, intent=intent_result.intent)
+        t_total = perf_counter()
 
+        t0 = perf_counter()
+        intent_result = self._intent_service.classify(payload.query, tenant_id=tenant_id)
+        logger.info("⏱️  Intent classify: %.2fs", perf_counter() - t0)
+
+        t0 = perf_counter()
+        _ = self._planner.build_plan(query=payload.query, intent=intent_result.intent)
         tools = self._route_engine.select_tools(intent=intent_result.intent, tool_mode=payload.tool_mode)
         tools_used = [
             tool_name
             for tool_name in tools
             if self._tool_registry.run(tool_name=tool_name, query=payload.query)
         ]
+        logger.info("⏱️  Planner + tools: %.2fs", perf_counter() - t0)
+
+        t0 = perf_counter()
+        citations = self._rag_service.retrieve_context(
+            query=payload.query,
+            context_scope=payload.context_scope,
+            tenant_id=tenant_id,
+            top_k=3,
+        )
+        logger.info("⏱️  RAG retrieve: %.2fs (%d citations)", perf_counter() - t0, len(citations))
+        record_rag_grounded(has_citations=bool(citations))
+
+        if self._strict_mode and not citations:
+            answer = "Không đủ bằng chứng trong phạm vi dữ liệu được cấp quyền để trả lời chính xác."
+            confidence = 0.20
+        else:
+            t0 = perf_counter()
+            citations = _trim_citations_to_token_budget(citations, max_tokens=2400)
+            prompt = build_grounded_answer_prompt(query=payload.query, citations=citations)
+            answer = self._compose_answer(prompt=prompt, intent=intent_result.intent)
+            logger.info("⏱️  LLM generate: %.2fs", perf_counter() - t0)
+            confidence = self._critic.evaluate(
+                citation_count=len(citations),
+                tool_call_count=len(tools_used),
+                intent_score=intent_result.score,
+            )
+
+        logger.info("⏱️  Total query: %.2fs", perf_counter() - t_total)
+        return ChatQueryResponse(
+            answer=answer,
+            citations=citations,
+            tools_used=tools_used,
+            confidence=confidence,
+        )
+
+    def query_stream(self, payload: ChatQueryRequest, tenant_id: str) -> Iterator[str]:
+        """Stream chat response via SSE events — one token at a time."""
+        intent_result = self._intent_service.classify(payload.query, tenant_id=tenant_id)
 
         citations = self._rag_service.retrieve_context(
             query=payload.query,
@@ -50,24 +126,38 @@ class ChatService:
         )
         record_rag_grounded(has_citations=bool(citations))
 
+        # Emit citations as first SSE event (after token budget trim)
+        citations = _trim_citations_to_token_budget(citations, max_tokens=2400)
+        citation_data = [
+            {"source_id": c.source_id, "quote": c.quote, "score": c.score}
+            for c in citations
+        ]
+        yield f"data: {json.dumps({'type': 'citations', 'citations': citation_data})}\n\n"
+
         if self._strict_mode and not citations:
-            answer = "Không đủ bằng chứng trong phạm vi dữ liệu được cấp quyền để trả lời chính xác."
-            confidence = 0.20
-        else:
-            prompt = build_grounded_answer_prompt(query=payload.query, citations=citations)
-            answer = self._compose_answer(prompt=prompt, intent=intent_result.intent)
+            yield f"data: {json.dumps({'type': 'token', 'token': 'Không đủ bằng chứng trong phạm vi dữ liệu được cấp quyền để trả lời chính xác.'})}\n\n"
+            yield f"data: {json.dumps({'type': 'done', 'confidence': 0.20})}\n\n"
+            return
+
+        prompt = build_grounded_answer_prompt(query=payload.query, citations=citations)
+        system_prompt = self._build_system_prompt(intent_result.intent)
+
+        try:
+            for token in self._llm_service.generate_stream(
+                prompt=prompt,
+                system_prompt=system_prompt,
+            ):
+                yield f"data: {json.dumps({'type': 'token', 'token': token})}\n\n"
+
             confidence = self._critic.evaluate(
                 citation_count=len(citations),
-                tool_call_count=len(tools_used),
+                tool_call_count=0,
                 intent_score=intent_result.score,
             )
-
-        return ChatQueryResponse(
-            answer=answer,
-            citations=citations,
-            tools_used=tools_used,
-            confidence=confidence,
-        )
+            yield f"data: {json.dumps({'type': 'done', 'confidence': confidence})}\n\n"
+        except Exception as exc:
+            logger.error("LLM streaming failed: %s", exc)
+            yield f"data: {json.dumps({'type': 'error', 'message': str(exc)})}\n\n"
 
     def _compose_answer(self, prompt: str, intent: str) -> str:
         """
@@ -89,7 +179,7 @@ class ChatService:
         try:
             answer = self._llm_service.generate(
                 prompt=prompt,
-                max_new_tokens=512,
+                max_new_tokens=128,
                 temperature=0.1,
                 system_prompt=system_prompt,
             )

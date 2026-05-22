@@ -4,16 +4,20 @@
 Kiến trúc:
 - Model embedding: all-MiniLM-L6-v2 (384-dim, nhẹ, nhanh).
 - Vector store: ChromaDB (persistent) với FAISS backend.
-- Indexing: Thêm document vào store theo batch.
+- Indexing: Thêm document vào store theo batch (enforces governance metadata contract).
 - Retrieval: Tìm kiếm semantic top-k + filter theo metadata (access_scope, tenant_id).
 """
 
 from __future__ import annotations
 
+import hashlib
 import logging
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+import torch
 
 logger = logging.getLogger(__name__)
 
@@ -37,17 +41,32 @@ class EmbeddingRetrieverConfig:
 
 
 # ---------------------------------------------------------------------------
-# Schema cho document
+# Schema cho document (governance metadata contract)
 # ---------------------------------------------------------------------------
+REQUIRED_GOVERNANCE_FIELDS = frozenset({"source_id", "content", "tenant_id", "access_scope"})
+
+
 @dataclass
 class KnowledgeDocument:
-    """Document trong knowledge base."""
+    """Document trong knowledge base — governance metadata contract."""
 
     source_id: str
     content: str
     access_scope: str = "internal"
     tenant_id: str = "global"
+    source_version: str = ""
+    pii_masked: bool = False
+    content_checksum: str = ""
+    ingested_at: float = 0.0
     metadata: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if not self.content_checksum:
+            self.content_checksum = hashlib.sha256(
+                self.content.encode("utf-8")
+            ).hexdigest()[:16]
+        if self.ingested_at <= 0:
+            self.ingested_at = time.time()
 
 
 # ---------------------------------------------------------------------------
@@ -74,11 +93,12 @@ class EmbeddingRetriever:
 
         self._config = config or EmbeddingRetrieverConfig()
 
-        # Load embedding model
+        # Load embedding model (GPU if available, else CPU)
         logger.info("Đang load embedding model: %s", self._config.model_name)
-        self._embedding_model = _SentenceTransformer(self._config.model_name)
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+        self._embedding_model = _SentenceTransformer(self._config.model_name, device=device)
         self._embedding_dim = self._embedding_model.get_embedding_dimension()
-        logger.info("✅ Embedding model loaded. Dim=%d", self._embedding_dim)
+        logger.info("✅ Embedding model loaded on %s. Dim=%d", device, self._embedding_dim)
 
         # Khởi tạo ChromaDB
         persist_path = Path(self._config.persist_directory)
@@ -130,12 +150,27 @@ class EmbeddingRetriever:
         Output:
             int - Số lượng document đã thêm thành công.
 
+        Raises:
+            ValueError: Nếu document thiếu governance fields bắt buộc.
+
         Flow:
-            1. Tạo embedding cho từng document content.
-            2. Thêm vào ChromaDB với metadata (source_id, access_scope, tenant_id).
+            1. Validate governance metadata contract.
+            2. Tạo embedding cho từng document content.
+            3. Thêm vào ChromaDB với đầy đủ metadata.
         """
         if not documents:
             return 0
+
+        # Validate governance metadata contract
+        for doc in documents:
+            missing = REQUIRED_GOVERNANCE_FIELDS - {
+                k for k, v in doc.__dict__.items() if v
+            }
+            if missing:
+                raise ValueError(
+                    f"Document {doc.source_id} missing required governance fields: {missing}. "
+                    f"Required: source_id, content, tenant_id, access_scope."
+                )
 
         # Chuẩn bị dữ liệu
         ids: list[str] = []
@@ -149,6 +184,10 @@ class EmbeddingRetriever:
                 "source_id": doc.source_id,
                 "access_scope": doc.access_scope,
                 "tenant_id": doc.tenant_id,
+                "source_version": doc.source_version,
+                "pii_masked": doc.pii_masked,
+                "checksum": doc.content_checksum,
+                "ingested_at": doc.ingested_at,
                 **doc.metadata,
             })
 
@@ -213,18 +252,23 @@ class EmbeddingRetriever:
             where_clause = {"$and": conditions}
 
         # Embed query
+        t0 = time.time()
         query_embedding = self._embedding_model.encode(
             [query],
             convert_to_numpy=True,
         ).tolist()[0]
+        encode_ms = (time.time() - t0) * 1000
 
         # Query
+        t0 = time.time()
         results = self._collection.query(
             query_embeddings=[query_embedding],
             n_results=top_k,
             where=where_clause,
             include=["documents", "metadatas", "distances"],
         )
+        query_ms = (time.time() - t0) * 1000
+        logger.info("⏱️  encode: %.0fms | chroma query: %.0fms | top_k=%d", encode_ms, query_ms, top_k)
 
         # Format kết quả
         formatted: list[dict[str, Any]] = []
@@ -275,6 +319,8 @@ def get_seed_documents() -> list[KnowledgeDocument]:
             ),
             access_scope="internal",
             tenant_id="global",
+            source_version="v1.0.0",
+            pii_masked=True,
         ),
         KnowledgeDocument(
             source_id="sop-support-015",
@@ -284,6 +330,8 @@ def get_seed_documents() -> list[KnowledgeDocument]:
             ),
             access_scope="internal",
             tenant_id="global",
+            source_version="v1.0.0",
+            pii_masked=True,
         ),
         KnowledgeDocument(
             source_id="contract-template-2026",
@@ -293,6 +341,8 @@ def get_seed_documents() -> list[KnowledgeDocument]:
             ),
             access_scope="confidential",
             tenant_id="tenant_alpha",
+            source_version="v2026.1",
+            pii_masked=False,
         ),
         KnowledgeDocument(
             source_id="product-faq-analytics",
@@ -302,6 +352,8 @@ def get_seed_documents() -> list[KnowledgeDocument]:
             ),
             access_scope="internal",
             tenant_id="global",
+            source_version="v1.2.0",
+            pii_masked=True,
         ),
         KnowledgeDocument(
             source_id="compliance-gdpr-2026",
@@ -311,6 +363,8 @@ def get_seed_documents() -> list[KnowledgeDocument]:
             ),
             access_scope="internal",
             tenant_id="global",
+            source_version="v2026.1",
+            pii_masked=True,
         ),
         KnowledgeDocument(
             source_id="onboarding-guide-v2",
@@ -320,6 +374,8 @@ def get_seed_documents() -> list[KnowledgeDocument]:
             ),
             access_scope="internal",
             tenant_id="global",
+            source_version="v2.0.0",
+            pii_masked=True,
         ),
         KnowledgeDocument(
             source_id="api-rate-limit-policy",
@@ -329,5 +385,7 @@ def get_seed_documents() -> list[KnowledgeDocument]:
             ),
             access_scope="internal",
             tenant_id="global",
+            source_version="v1.0.0",
+            pii_masked=True,
         ),
     ]

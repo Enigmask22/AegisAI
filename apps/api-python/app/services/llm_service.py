@@ -9,6 +9,7 @@ Module này quản lý vòng đời của model LLM:
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -26,7 +27,7 @@ _DEFAULT_LLM_CONFIG_KWARGS: dict[str, object] = {
     "bnb_4bit_use_double_quant": True,
     "bnb_4bit_compute_dtype": "bfloat16",
     "device_map": "auto",
-    "max_new_tokens": 512,
+    "max_new_tokens": 256,
     "temperature": 0.1,
     "do_sample": False,
 }
@@ -106,11 +107,34 @@ class LLMService:
             str - Văn bản sinh ra từ LLM.
 
         Raises:
-            RuntimeError: Nếu service chưa sẵn sàng.
+            RuntimeError: Nếu model không thể load được.
         """
         if not self.is_ready:
-            raise RuntimeError("LLMService chưa sẵn sàng. Đã gọi startup() chưa?")
+            logger.info("LLM not loaded, starting up...")
+            self.startup()
+        if not self.is_ready:
+            raise RuntimeError("LLMService could not load the model.")
         return self._engine.generate(  # type: ignore[union-attr]
+            prompt=prompt,
+            max_new_tokens=max_new_tokens,
+            temperature=temperature,
+            system_prompt=system_prompt,
+        )
+
+    def generate_stream(
+        self,
+        prompt: str,
+        max_new_tokens: int | None = None,
+        temperature: float | None = None,
+        system_prompt: str | None = None,
+    ) -> Iterator[str]:
+        """Stream generated tokens one at a time."""
+        if not self.is_ready:
+            logger.info("LLM not loaded, starting up...")
+            self.startup()
+        if not self.is_ready:
+            raise RuntimeError("LLMService could not load the model.")
+        yield from self._engine.generate_stream(  # type: ignore[union-attr]
             prompt=prompt,
             max_new_tokens=max_new_tokens,
             temperature=temperature,

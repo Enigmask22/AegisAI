@@ -12,11 +12,14 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
+from collections.abc import Iterator
+
 import torch
 from transformers import (
     AutoModelForCausalLM,
     AutoTokenizer,
     BitsAndBytesConfig,
+    TextIteratorStreamer,
 )
 
 logger = logging.getLogger(__name__)
@@ -61,7 +64,7 @@ class LLMInferenceConfig:
     bnb_4bit_use_double_quant: bool = True
     bnb_4bit_compute_dtype: str = "bfloat16"
     device_map: str = "auto"
-    max_new_tokens: int = 512
+    max_new_tokens: int = 128
     temperature: float = 0.1
     do_sample: bool = False
     chat_template: str = "auto"
@@ -240,6 +243,69 @@ class LLMInferenceEngine:
 
         logger.debug("Generated %d tokens.", len(generated_ids))
         return response
+
+    def generate_stream(
+        self,
+        prompt: str,
+        max_new_tokens: int | None = None,
+        temperature: float | None = None,
+        system_prompt: str | None = None,
+    ) -> Iterator[str]:
+        """Stream generated tokens one at a time.
+
+        Uses TextIteratorStreamer running generation in a background thread
+        so tokens are yielded as soon as they are decoded.
+        """
+        if not self.is_loaded:
+            raise RuntimeError("Model chưa được load. Gọi .load() trước.")
+
+        from threading import Thread
+
+        max_tokens = max_new_tokens or self._config.max_new_tokens
+        temp = temperature if temperature is not None else self._config.temperature
+
+        # Build formatted prompt
+        if system_prompt or "qwen" in self._config.model_id.lower():
+            formatted_prompt = QWEN_CHAT_TEMPLATE.format(prompt=prompt)
+            if system_prompt:
+                formatted_prompt = formatted_prompt.replace(
+                    "Bạn là trợ lý AI doanh nghiệp AegisAI.",
+                    system_prompt,
+                )
+        else:
+            formatted_prompt = PHI_CHAT_TEMPLATE.format(prompt=prompt)
+
+        inputs = self._tokenizer(  # type: ignore[union-attr]
+            formatted_prompt,
+            return_tensors="pt",
+            truncation=True,
+            max_length=2048,
+        ).to(self._model.device)  # type: ignore[union-attr]
+
+        streamer = TextIteratorStreamer(
+            self._tokenizer,  # type: ignore[arg-type]
+            skip_prompt=True,
+            skip_special_tokens=True,
+        )
+
+        gen_kwargs = {
+            **inputs,
+            "max_new_tokens": max_tokens,
+            "temperature": temp,
+            "do_sample": self._config.do_sample or temp > 0.0,
+            "top_p": 0.95,
+            "pad_token_id": self._tokenizer.pad_token_id,  # type: ignore[union-attr]
+            "eos_token_id": self._tokenizer.eos_token_id,  # type: ignore[union-attr]
+            "streamer": streamer,
+        }
+
+        thread = Thread(target=self._model.generate, kwargs=gen_kwargs)  # type: ignore[union-attr]
+        thread.start()
+
+        for token in streamer:
+            yield token
+
+        thread.join()
 
     # ------------------------------------------------------------------
     # Unload

@@ -34,6 +34,58 @@ export function createProxyRouter(client: PythonApiClient): Router {
     }
   });
 
+  router.post("/chat/query/stream", async (req, res) => {
+    try {
+      const forwardHeaders = extractForwardHeaders(req);
+      const pythonRes = await fetch(`${client.baseUrl}/api/v1/chat/query/stream`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...forwardHeaders,
+        },
+        body: JSON.stringify(req.body),
+      });
+
+      if (!pythonRes.ok || !pythonRes.body) {
+        const body = await pythonRes.text();
+        res.status(502).json({ error: `Python API error ${pythonRes.status}: ${body}` });
+        return;
+      }
+
+      res.setHeader("Content-Type", "text/event-stream");
+      res.setHeader("Cache-Control", "no-cache");
+      res.setHeader("Connection", "keep-alive");
+      res.setHeader("X-Accel-Buffering", "no");
+      res.flushHeaders();
+
+      // Pipe the streaming response through to the client
+      const reader = pythonRes.body.getReader();
+      const decoder = new TextDecoder();
+      const pump = async () => {
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) {
+              res.end();
+              return;
+            }
+            res.write(decoder.decode(value, { stream: true }));
+          }
+        } catch {
+          res.end();
+        }
+      };
+      await pump();
+    } catch (error) {
+      if (!res.headersSent) {
+        const message = error instanceof Error ? error.message : "Lỗi không xác định";
+        res.status(502).json({ error: message });
+      } else {
+        res.end();
+      }
+    }
+  });
+
   router.post("/intent/classify", async (req, res) => {
     try {
       const result = await client.postJson(
@@ -70,6 +122,61 @@ export function createProxyRouter(client: PythonApiClient): Router {
       const result = await client.postJson(
         "/api/v1/vlm/analyze",
         req.body,
+        extractForwardHeaders(req),
+      );
+      res.json(result);
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Lỗi không xác định";
+      res.status(502).json({ error: message });
+    }
+  });
+
+  router.get("/documents", async (req, res) => {
+    try {
+      const result = await client.getJson("/api/v1/documents", extractForwardHeaders(req));
+      res.json(result);
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Lỗi không xác định";
+      res.status(502).json({ error: message });
+    }
+  });
+
+  router.post("/documents/upload", async (req, res) => {
+    try {
+      const result = await client.postJson(
+        "/api/v1/documents/upload",
+        req.body,
+        extractForwardHeaders(req),
+      );
+      res.json(result);
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Lỗi không xác định";
+      res.status(502).json({ error: message });
+    }
+  });
+
+  router.post("/documents", async (req, res) => {
+    try {
+      const result = await client.postJson(
+        "/api/v1/documents",
+        req.body,
+        extractForwardHeaders(req),
+      );
+      res.json(result);
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Lỗi không xác định";
+      res.status(502).json({ error: message });
+    }
+  });
+
+  router.delete("/documents/:sourceId", async (req, res) => {
+    try {
+      const result = await client.deleteJson(
+        `/api/v1/documents/${req.params.sourceId}`,
         extractForwardHeaders(req),
       );
       res.json(result);

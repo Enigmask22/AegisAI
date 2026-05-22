@@ -1,9 +1,12 @@
+import logging
 from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import Depends, Header, HTTPException, status
 
 from app.core.config import get_settings
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -30,16 +33,22 @@ def get_access_context(
     settings = get_settings()
 
     if not settings.auth_required:
+        logger.warning(
+            "Auth is DISABLED. Header-based identity mode active — "
+            "PRODUCTION USE IS UNSAFE. Set AUTH_REQUIRED=true and ENVIRONMENT to 'production'."
+        )
+        role = (x_user_role or "readonly").strip().lower()
+        tenant_id = (x_tenant_id or "tenant_alpha").strip().lower()
         return AccessContext(
-            user_role=(x_user_role or "admin").strip().lower(),
-            tenant_id=(x_tenant_id or "tenant_alpha").strip().lower(),
+            user_role=role,
+            tenant_id=tenant_id,
             user_id=x_user_id,
         )
 
     if not x_user_role or not x_tenant_id:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Thiếu header xác thực X-User-Role hoặc X-Tenant-Id.",
+            detail="Missing authentication headers X-User-Role or X-Tenant-Id.",
         )
 
     role = x_user_role.strip().lower()
@@ -47,9 +56,10 @@ def get_access_context(
     if role not in ROLE_PERMISSIONS:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Role '{role}' không được cấp quyền trong hệ thống.",
+            detail=f"Role '{role}' is not authorized in the system.",
         )
 
+    logger.debug("Access granted: role=%s tenant=%s user=%s", role, tenant_id, x_user_id)
     return AccessContext(user_role=role, tenant_id=tenant_id, user_id=x_user_id)
 
 

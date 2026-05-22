@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(pip list *)",
+      "PowerShell(ruff check --select E,F,I,UP . 2>&1)",
+      "Bash(npm ls *)",
+      "Bash(npm install *)",
+      "Bash(timeout 8 npm run dev)",
+      "Bash(npx tsc *)",
+      "Bash(npm run *)",
+      "PowerShell(cd \"D:\\\\studioproj\\\\AegisAI_Enterprise_Copilot\\\\apps\\\\gateway-node\"; & \".\\\\node_modules\\\\.bin\\\\tsc.ps1\" --noEmit 2>&1; echo \"EXIT:$LASTEXITCODE\")",
+      "PowerShell(cd \"D:\\\\studioproj\\\\AegisAI_Enterprise_Copilot\\\\apps\\\\web-console\"; & \".\\\\node_modules\\\\.bin\\\\tsc.ps1\" -b 2>&1; echo \"EXIT:$LASTEXITCODE\")",
+      "PowerShell(npm run *)",
+      "Bash(.\\\\.venv\\\\Scripts\\\\python.exe *)",
+      "PowerShell(.\\\\.venv\\\\Scripts\\\\python.exe -m pytest tests/ -v --tb=short 2>&1)",
+      "PowerShell(nvidia-smi *)"
+    ]
+  }
+}
