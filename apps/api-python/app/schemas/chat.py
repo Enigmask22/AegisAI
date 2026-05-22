@@ -18,4 +18,5 @@ class ChatQueryResponse(BaseModel):
     answer: str
     citations: list[Citation]
     tools_used: list[str]
+    plan_steps: list[str] = Field(default_factory=list)
     confidence: float = Field(..., ge=0.0, le=1.0)

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -21,9 +21,22 @@ const RISK_COLORS: Record<string, string> = {
   high: "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200",
 };
 
-export default function InsightsPage() {
+interface Props {
+  prefillNotes?: string;
+  onPrefillConsumed?: () => void;
+}
+
+export default function InsightsPage({ prefillNotes, onPrefillConsumed }: Props) {
   const [accountId, setAccountId] = useState("acc_001");
   const [windowDays, setWindowDays] = useState("30");
+  const [notes, setNotes] = useState("");
+
+  useEffect(() => {
+    if (prefillNotes && onPrefillConsumed) {
+      setNotes(prefillNotes);
+      onPrefillConsumed();
+    }
+  }, [prefillNotes]);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<InsightResponse | null>(null);
   const [error, setError] = useState("");

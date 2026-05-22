@@ -1,4 +1,4 @@
-const API_BASE = "/api/v1";
+export const API_BASE = "/api/v1";
 
 export function getAuthHeaders(): Record<string, string> {
   const stored = localStorage.getItem("aegis-auth");

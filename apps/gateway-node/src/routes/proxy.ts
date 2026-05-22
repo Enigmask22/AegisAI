@@ -119,12 +119,24 @@ export function createProxyRouter(client: PythonApiClient): Router {
 
   router.post("/vlm/analyze", async (req, res) => {
     try {
-      const result = await client.postJson(
-        "/api/v1/vlm/analyze",
-        req.body,
-        extractForwardHeaders(req),
-      );
-      res.json(result);
+      // VLM uses multipart file upload — pipe through to Python API
+      const forwardHeaders = extractForwardHeaders(req);
+      const pythonRes = await fetch(`${client.baseUrl}/api/v1/vlm/analyze`, {
+        method: "POST",
+        headers: forwardHeaders,
+        body: req.body,
+      });
+
+      if (!pythonRes.ok) {
+        const body = await pythonRes.text();
+        res.status(502).json({ error: `Python API error ${pythonRes.status}: ${body}` });
+        return;
+      }
+
+      // Forward the content-type from Python API
+      const ct = pythonRes.headers.get("content-type");
+      if (ct) res.setHeader("Content-Type", ct);
+      res.json(await pythonRes.json());
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Lỗi không xác định";

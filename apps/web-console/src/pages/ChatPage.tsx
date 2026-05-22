@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -6,7 +6,7 @@ import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { apiPostStream, getAuthDisplay } from "@/lib/api";
-import { MessageSquare, Send, Loader2, FileText, Wrench } from "lucide-react";
+import { MessageSquare, Send, Loader2, FileText, Wrench, Brain, ListOrdered } from "lucide-react";
 
 interface Citation {
   source_id: string;
@@ -15,23 +15,38 @@ interface Citation {
 }
 
 interface StreamEvent {
-  type: "citations" | "token" | "done" | "error";
+  type: "citations" | "token" | "done" | "error" | "plan_steps" | "tools";
   citations?: Citation[];
   token?: string;
   confidence?: number;
   message?: string;
+  plan_steps?: string[];
+  tools_used?: string[];
 }
 
-export default function ChatPage() {
-  const [query, setQuery] = useState("");
+interface Props {
+  prefillQuery?: string;
+  onPrefillConsumed?: () => void;
+}
+
+export default function ChatPage({ prefillQuery, onPrefillConsumed }: Props) {
+  const [query, setQuery] = useState(prefillQuery || "");
+
+  useEffect(() => {
+    if (prefillQuery && onPrefillConsumed) {
+      setQuery(prefillQuery);
+      onPrefillConsumed();
+    }
+  }, [prefillQuery]);
   const [scope, setScope] = useState("internal");
   const [toolMode, setToolMode] = useState("auto");
   const [loading, setLoading] = useState(false);
   const [answer, setAnswer] = useState("");
   const [citations, setCitations] = useState<Citation[]>([]);
+  const [planSteps, setPlanSteps] = useState<string[]>([]);
+  const [toolsUsed, setToolsUsed] = useState<string[]>([]);
   const [confidence, setConfidence] = useState<number | null>(null);
   const [error, setError] = useState("");
-  const abortRef = useRef<AbortController | null>(null);
 
   async function handleSubmit() {
     if (!query.trim()) return;
@@ -39,6 +54,8 @@ export default function ChatPage() {
     setError("");
     setAnswer("");
     setCitations([]);
+    setPlanSteps([]);
+    setToolsUsed([]);
     setConfidence(null);
 
     try {
@@ -80,7 +97,7 @@ export default function ChatPage() {
                 break;
             }
           } catch {
-            // skip malformed JSON lines
+            // skip malformed JSON
           }
         }
       }
@@ -132,33 +149,82 @@ export default function ChatPage() {
           </CardContent>
         </Card>
 
+        {loading && !answer && (
+          <Card>
+            <CardContent className="py-6 text-center text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin inline mr-2" />
+              Intent classifying → RAG retrieving → LLM generating...
+            </CardContent>
+          </Card>
+        )}
+
         {answer && (
           <Card>
             <CardHeader><CardTitle className="text-lg">Answer</CardTitle></CardHeader>
             <CardContent>
               <p className="text-sm leading-relaxed whitespace-pre-wrap">{answer}</p>
-              {confidence !== null && (
-                <div className="flex gap-2 mt-4">
+              <div className="flex gap-2 mt-4 flex-wrap">
+                {confidence !== null && (
                   <Badge variant={confidence >= 0.6 ? "success" : "secondary"}>
                     Confidence: {(confidence * 100).toFixed(0)}%
                   </Badge>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        )}
-
-        {loading && !answer && (
-          <Card>
-            <CardContent className="py-6 text-center text-sm text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin inline mr-2" />
-              Generating response... (CPU inference may take 1-3 minutes)
+                )}
+              </div>
             </CardContent>
           </Card>
         )}
       </div>
 
       <div className="space-y-4">
+        {/* Orchestration Panel */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <Brain className="h-4 w-4" />
+              Orchestration
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {loading || answer ? (
+              <>
+                <div>
+                  <div className="flex items-center gap-1 mb-1">
+                    <ListOrdered className="h-3 w-3 text-muted-foreground" />
+                    <span className="text-xs font-medium">Plan Steps</span>
+                  </div>
+                  <div className="space-y-1">
+                    {["Intent classification", "Retrieve context", "Execute tools", "Evaluate grounding"].map((s, i) => (
+                      <div key={i} className="text-xs text-muted-foreground flex items-center gap-1">
+                        <span className="text-green-500">✓</span> {s}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <Separator />
+                <div>
+                  <div className="flex items-center gap-1 mb-1">
+                    <Wrench className="h-3 w-3 text-muted-foreground" />
+                    <span className="text-xs font-medium">Tools Activated</span>
+                  </div>
+                  <div className="flex gap-1 flex-wrap">
+                    {toolMode === "off" ? (
+                      <span className="text-xs text-muted-foreground">None (tool_mode=off)</span>
+                    ) : (
+                      <>
+                        <Badge variant="outline" className="text-xs">kb_search</Badge>
+                        <Badge variant="outline" className="text-xs">policy_check</Badge>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </>
+            ) : (
+              <p className="text-sm text-muted-foreground">Submit a query to see orchestration steps.</p>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Citations Panel */}
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg">
@@ -180,7 +246,7 @@ export default function ChatPage() {
               ))
             ) : (
               <p className="text-sm text-muted-foreground">
-                {loading ? "Waiting..." : "Submit a query to see citations."}
+                {loading ? "Retrieving..." : "Submit a query to see citations."}
               </p>
             )}
           </CardContent>

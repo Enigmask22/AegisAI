@@ -31,7 +31,8 @@ def test_insight_endpoint(client, auth_headers) -> None:
 def test_vlm_endpoint(client, auth_headers) -> None:
     response = client.post(
         "/api/v1/vlm/analyze",
-        json={"image_or_pdf": "contract_scan.pdf", "question": "Điều khoản gia hạn thế nào?"},
+        files={"file": ("test_doc.txt", b"Dieu khoan gia han tu dong co the huy truoc 30 ngay.")},
+        data={"question": "Dieu khoan gia han the nao?"},
         headers=auth_headers,
     )
     assert response.status_code == 200

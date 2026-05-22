@@ -61,7 +61,10 @@ class ChatService:
         self._strict_mode = strict_mode
         self._planner = PlannerAgent()
         self._route_engine = RouteEngine()
-        self._tool_registry = ToolRegistry.default_registry()
+        self._tool_registry = ToolRegistry.with_services(
+            rag_service=rag_service,
+            intent_service=intent_service,
+        )
         self._critic = CriticAgent()
 
     def query(self, payload: ChatQueryRequest, tenant_id: str) -> ChatQueryResponse:
@@ -72,7 +75,7 @@ class ChatService:
         logger.info("⏱️  Intent classify: %.2fs", perf_counter() - t0)
 
         t0 = perf_counter()
-        _ = self._planner.build_plan(query=payload.query, intent=intent_result.intent)
+        plan = self._planner.build_plan(query=payload.query, intent=intent_result.intent)
         tools = self._route_engine.select_tools(intent=intent_result.intent, tool_mode=payload.tool_mode)
         tools_used = [
             tool_name
@@ -111,6 +114,7 @@ class ChatService:
             answer=answer,
             citations=citations,
             tools_used=tools_used,
+            plan_steps=[s.detail for s in plan.steps],
             confidence=confidence,
         )
 

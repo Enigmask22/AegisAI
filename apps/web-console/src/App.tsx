@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 
 type Tab = "dashboard" | "chat" | "intent" | "vlm" | "insights" | "documents";
+type TargetTab = "chat" | "vlm" | "insights";
 
 const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: "dashboard", label: "Dashboard", icon: <Activity className="h-4 w-4" /> },
@@ -36,6 +37,21 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<Tab>("dashboard");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [authKey, setAuthKey] = useState(0);
+
+  // Cross-tab navigation context from Intent → target tab
+  const [pendingQuery, setPendingQuery] = useState<string>("");
+  const [navigatedFromIntent, setNavigatedFromIntent] = useState(false);
+
+  function handleIntentNavigate(tab: TargetTab, query: string) {
+    setPendingQuery(query);
+    setNavigatedFromIntent(true);
+    setActiveTab(tab as Tab);
+  }
+
+  function clearPendingQuery() {
+    setPendingQuery("");
+    setNavigatedFromIntent(false);
+  }
 
   return (
     <div className="flex h-screen bg-background">
@@ -85,10 +101,27 @@ export default function App() {
       {/* Main content */}
       <main key={authKey} className="flex-1 overflow-auto p-6">
         {activeTab === "dashboard" && <DashboardPage />}
-        {activeTab === "chat" && <ChatPage />}
-        {activeTab === "intent" && <IntentPage />}
-        {activeTab === "vlm" && <VlmPage />}
-        {activeTab === "insights" && <InsightsPage />}
+        {activeTab === "chat" && (
+          <ChatPage
+            prefillQuery={navigatedFromIntent ? pendingQuery : undefined}
+            onPrefillConsumed={clearPendingQuery}
+          />
+        )}
+        {activeTab === "intent" && (
+          <IntentPage onNavigate={handleIntentNavigate} />
+        )}
+        {activeTab === "vlm" && (
+          <VlmPage
+            prefillQuestion={navigatedFromIntent ? pendingQuery : undefined}
+            onPrefillConsumed={clearPendingQuery}
+          />
+        )}
+        {activeTab === "insights" && (
+          <InsightsPage
+            prefillNotes={navigatedFromIntent ? pendingQuery : undefined}
+            onPrefillConsumed={clearPendingQuery}
+          />
+        )}
         {activeTab === "documents" && <DocumentsPage />}
       </main>
 
