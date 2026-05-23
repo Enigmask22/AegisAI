@@ -18,3 +18,4 @@ mlruns/
 ENTERPRISE_LLM_VLM_AI_ENGINEER_BLUEPRINT.md
 .vscode/
 log_error.txt
+.mcp.json

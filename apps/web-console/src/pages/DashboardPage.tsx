@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { apiGet, apiGetText } from "@/lib/api";
+import { useAuth } from "@/lib/AuthContext";
 import { Activity, Server, Cpu, CheckCircle2, XCircle, RefreshCw } from "lucide-react";
 
 interface ReadyResponse {
@@ -10,6 +11,8 @@ interface ReadyResponse {
 }
 
 export default function DashboardPage() {
+  const { auth } = useAuth();
+  const isAdmin = auth?.portalMode === "admin";
   const [health, setHealth] = useState<string>("?");
   const [ready, setReady] = useState<ReadyResponse | null>(null);
   const [readyError, setReadyError] = useState<string>("");
@@ -50,7 +53,7 @@ export default function DashboardPage() {
       <div className="flex items-center justify-between">
         <h2 className="text-2xl font-semibold flex items-center gap-2">
           <Activity className="h-6 w-6" />
-          System Dashboard
+          {isAdmin ? "System Dashboard" : `${auth?.tenantName || "Enterprise"} Dashboard`}
         </h2>
         <Badge
           variant="outline"
